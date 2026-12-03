@@ -1,0 +1,30 @@
+---
+title: "Steel Surface Defect Classification"
+author: "Yvonne Mwangi"
+date: "2026-12-03"
+output: html_document
+---
+
+```{r}
+#Load dataset and packages
+
+install.packages("rebmix")
+library(rebmix)
+
+data("steelplates")
+
+df <- steelplates
+```
+
+```{r}
+#Explore the structure of the dataset
+
+head(df)
+```
+```{r}
+dim(df)
+```
+```{r}
+str(df)
+```
+
