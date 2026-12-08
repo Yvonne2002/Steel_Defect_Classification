@@ -22,9 +22,196 @@ df <- steelplates
 head(df)
 ```
 ```{r}
+str(df)
+```
+The Steel Plates Faults dataset is used in the classification of surface defects in steel manufacturing.
+
+This dataset contains 1941 observations with a total of 28 variables. 27 of those variables are the explanatory variables with the last column 'Class' being the response variable representing seven defect types.
+
+```{r}
+sum(is.na(df))
+mean(is.na(df))*100
+```
+With the output being 0, this means that no missing values were identified across the dataset. Therefore, there is no need to replace any missing values.
+
+```{r}
+mean(duplicated(df)) * 100
+```
+With a 0 output, that means that there are no duplicate rows in the dataset. Therefore, there is no need to remove any duplicate observations.
+
+```{r}
+install.packages("gridExtra")
+
+library(ggplot2)
+library(gridExtra)
+
+# Create the frequency table
+frequency_table <- data.frame(
+  Class = names(table(df$Class)),
+  Frequency = as.vector(table(df$Class)),
+  Percentage = as.vector(round(prop.table(table(df$Class)) * 100, 2))
+)
+
+# Create the bar chart
+p <- ggplot(df, aes(x = factor(Class))) +
+  geom_bar(fill = "steelblue") +
+  labs(title = "Distribution of Defect Classes",
+       x = "Defect Class",
+       y = "Frequency") +
+  theme_minimal()
+
+# Display the table and bar chart side by side
+grid.arrange(
+  tableGrob(frequency_table, rows = NULL),
+  p,
+  ncol = 2
+)
+
+```
+There is an unequal distribution of the classes with class 7 (27.56%) being the most common defect type and class 5 (2.83%) being the least common defect type. The bar graph illustrates the class imbalance. This means that the models may perform better at predicting the more common defect types than the less common defect types.
+
+```{r}
+library(knitr)
+
+# Remove categorical variables from summary
+numerical_predictors <- df[, setdiff(names(df), c("Class", "TypeOfSteel_A300",
+                                      "TypeOfSteel_A400"))]
+
+# Calculate summary 
+summary_table <- t(sapply(numerical_predictors, summary))
+summary_table <- round(summary_table, 2)
+
+# Display as a table due to having many variables
+kable(summary_table, caption = "Summary Statistics of Numerical Predictors")
+
+```
+1.  There are predictors that have extremely different measurement scales. For instance, Y_Maximum, which ranges from 6,724 to 12,987,692,has a large difference, however, that doesn't translate to being more important in predicting a defect type. Large differences in predictor scales affect numerical optimisation and model convergence. By standardising the predictor variables, it will make logistic regression and deep learning methods to work better, whereas random forest is not affected by the differences in measurements scales.
+
+2.  Some of the predictors have means that are considerably higher than the medians, suggesting positively skewed distributions. For example, the mean of Pixels_Areas (1894) is approximately 10x its median (174) . These extreme values could represent genuine differences in the size or severity of steel defects. The extremes will be retained for now as their removal could result in the loss of valuable predictive information. Logistic regression and deep learning may benefit from this case while random forest may be generally unaffected.
+
+3.  The dataset has two columns, Pixels_Areas and LogOfAreas, that both represent almost the same thing. Logs compress lage values more than small values, hence reduce positive skewness. Having both  may introduce redundant information. There is need to investigate their relationship through their correlation values and decide whether to retain both. 
+
+4.  There are numerical predictors that contain almost identical information, Y_minimum (1,650,685) and Y_maximum (1,650,685) in their mean. That means their statistic summary and measure are almost the same. Logistic regression may struggle to distinguish their individual contributions to the response and hence unstable coefficient estimates. Random forest may predict effictively. The correlation of these variables will need to be ran to decide whether to retain or remove.
+
+
+```{r}
+library(knitr)
+
+correlation_table <- as.data.frame(as.table(cor(numerical_predictors)))
+
+names(correlation_table) <- c("Predictor_1", "Predictor_2", "Correlation")
+
+correlation_table <- subset(correlation_table,
+                            abs(Correlation) > 0.9 &
+                            as.integer(Predictor_1) < as.integer(Predictor_2))
+
+kable(correlation_table, digits = 4, row.names = FALSE,
+      caption = "Highly Correlated Predictors")
+```
+The correlation between X_Minimum &	X_Maximum	(0.9883) and 
+Y_Minimum	& Y_Maximum	(1.0000) support earlier observations of similar summary statistics. The two pair reveal an alost perfect positive linear relationship and hence means that retaining both  predictores may introduce redundancy. To reduce the redundancy, we may consider using the difference between the two variables, which would represent the width and height of the defect, to preserve information about the steel defects but the actual position of the defect.
+
+```{r}
+cor(df$Pixels_Areas, df$LogOfAreas)
+```
+There is a moderately strong positive linear relationship between these predictors. However, as a logarithmic transformation is nonlinear, this correlation does not necessarily idicate thate the predictors provide substantially different information. For now, we retain both as the correlation does not suffieciently justify removal.
+
+```{r}
+cor(df$TypeOfSteel_A300, df$TypeOfSteel_A400)
+```
+This indicates a perfect negative linear relationship. This means that if these binary indicators are complementary, they contain the same information about the steel type. Retaining both would introduce perfect multicollinearity in logistic regression. hence removing one of the two would be recommended for the analysis.
+
+```{r}
+df$Class <- as.factor(df$Class)
+str(df$Class)
+```
+Convert Class column into a categorical variable as it represents seven distinct defect categories/levels.
+
+```{r}
+round(prop.table(table(df$TypeOfSteel_A300,
+                       df$TypeOfSteel_A400)) * 100, 2)
+```
+This confirms that the two steel-type predictors are perfectly complementary. There are no observations where noth predictors equal 1 or both equal 0.  This confirms that we can remove one predictor. This eliminates perfect multicollinearity without losing information about steel type.
+
+```{r}
+df$TypeOfSteel_A400 <- NULL
 dim(df)
 ```
 ```{r}
-str(df)
+df$Defect_Width <- df$X_Maximum - df$X_Minimum
+df$Defect_Height <- df$Y_Maximum - df$Y_Minimum
+
+summary(df[, c("Defect_Width", "Defect_Height")])
+```
+Both predictors have strictly positive which is consistent with valid defect dimensions. They both are positively skewed and consistent with earlier findings. There is a relatively large maximum height but not sufficient evidence to remove an observations.
+
+As the dataset has imbalanced classes, statified sampling with 80:20 split will be used. This helps preserve the original class proportions in both datasets. It ensures that even the minority classes are represented during both model training and evaluation.
+
+```{r}
+library(caret)
+
+set.seed(123)
+
+train_index <- createDataPartition(df$Class, p=0.8, list = FALSE)
+
+train_df <- df[train_index, ]
+test_df <- df[-train_index, ]
+
+dim(train_df)
+dim(test_df)
+```
+```{r}
+df$X_Maximum <- NULL
+df$Y_Maximum <- NULL
+
+train_df$X_Maximum <- NULL
+train_df$Y_Maximum <- NULL
+
+test_df$X_Maximum <- NULL
+test_df$Y_Maximum <- NULL
+
+dim(df)
+```
+As we have seen that X_Minimum, X_Maximum and Y_Minimum, Y_Maximum highly positively correlated, we can retain the minimum cordinates alongside the derived defect width and height rather than retaining both the maximum and minimum coordinations. This will preserve information about both the location and dimensions of the defect while avoiding exact linear dependancies between all four variables.
+
+```{r}
+# Select predictors to standardise, excluding the response variable and the  steel-type variable
+continuous_vars <- setdiff(names(train_df),
+                           c("Class", "TypeOfSteel_A300"))
+
+# Calculate the means and standard deviations from training data
+scaling <- preProcess(train_df[, continuous_vars],
+                      method = c("center", "scale"))
+```
+
+```{r}
+# Standardise both datasets using the training statistics to prevent data leakage
+train_scaled <- predict(scaling, train_df)
+test_scaled <- predict(scaling, test_df)
+
+# Verify that the standardised training predictors have a mean of 0 and a standard deviation of 1
+round(rbind(
+  Mean = colMeans(train_scaled[, continuous_vars]),
+  SD = sapply(train_scaled[, continuous_vars], sd)
+), 4)
+```
+
+Due to substantial differences in predictor measurement scales, standardisation is done to improve numerical stability and facilitate model convergence during optimisation. Logistic regression and deep learning models can benefit from it during model fitting. 
+
+```{r}
+# Check dataset dimensions
+dim(train_df)
+dim(test_df)
+dim(train_scaled)
+dim(test_scaled)
+
+# Check for missing values
+sum(is.na(train_df))
+sum(is.na(test_df))
+sum(is.na(train_scaled))
+sum(is.na(test_scaled))
+
+# Confirm the response remains categorical
+is.factor(train_scaled$Class)
 ```
 
