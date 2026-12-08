@@ -198,20 +198,101 @@ round(rbind(
 
 Due to substantial differences in predictor measurement scales, standardisation is done to improve numerical stability and facilitate model convergence during optimisation. Logistic regression and deep learning models can benefit from it during model fitting. 
 
+As our response variable consists of seven distinct defect classes, multinomial logistic regression is used as the baseline model for comparison with more complex model on standardised training dataset. It aims to investigate whether a relatively simple model can effectively distinguish between defect classes despite the class imbalance in the dataset.
+
 ```{r}
-# Check dataset dimensions
-dim(train_df)
-dim(test_df)
-dim(train_scaled)
-dim(test_scaled)
-
-# Check for missing values
-sum(is.na(train_df))
-sum(is.na(test_df))
-sum(is.na(train_scaled))
-sum(is.na(test_scaled))
-
-# Confirm the response remains categorical
-is.factor(train_scaled$Class)
+install.packages("nnet")
+library(nnet)
 ```
 
+
+```{r}
+set.seed(123)
+
+glm_model <- multinom(Class ~ ., data = train_scaled,
+                      maxit = 1000, trace = TRUE)
+
+glm_model$convergence
+
+```
+```{r}
+# Overall model fit
+glm_model$deviance
+AIC(glm_model)
+logLik(glm_model)
+```
+Despite a continous decrease in the negative log-likelihood, a maximum number of iterations of 1000 allowed the model to successfully congerge after the 650th iteration. The negative log-likelihood of 1111.008 indicates an improvement in model fit during optimisation. Asusscessful convergence does not guarantee stable parameter estimates or good predictive performance on unseen data.
+```{r}
+# Summarise the estimated coefficients
+summary(as.vector(coef(glm_model)))
+
+# Summarise the standard errors
+summary(as.vector(summary(glm_model)$standard.errors))
+```
+There are large coefficient values of −436.19 and 155.46 suggest potential estimation instability and a maximum standard error of 142.24 suggests considerable uncertainty in some coefficient estimates.
+Possible explanations for this include strong multicollinearity and limited observations in minority classes.
+
+Next is to determine whether including the 26 predictors improves model fit compared with a model that solely relies on class proportions.
+
+```{r}
+null_model <- multinom(
+  Class ~ 1,
+  data = train_scaled,
+  trace = FALSE
+)
+
+# Model fit statistics
+null_model$deviance
+AIC(null_model)
+logLik(null_model)
+```
+The residual deviance decreased indicating that including the predictors substantially improves the model's fit compared with solely relying on class proportions. AIC also decreases indicating that the additional model complexity is justified by the improvement in fit. This means that including the 26 predictors substantially improves the fit of the multinomial logistic regression model.
+
+```{r}
+library(caret)
+
+set.seed(123)
+
+# Define stratified 5-fold cross-validation
+cv_control <- trainControl(
+  method = "cv",
+  number = 5
+)
+
+# Fit and validate the multinomial logistic regression model
+glm_cv <- train(
+  Class ~ .,
+  data = train_df,
+  method = "multinom",
+  trControl = cv_control,
+  preProcess = c("center", "scale"),
+  tuneGrid = data.frame(decay = 0),
+  maxit = 1000,
+  trace = FALSE
+)
+
+# Display cross-validation results
+glm_cv
+```
+With an accuracy of about 68% , this means that the model correctly classified approximately 68% of observations across the five validation folds. Overall accuracy doesn't establish how effectively minority classes are classified.
+
+
+```{r}
+# Generate predictions on unseen test data
+glm_predictions <- predict(glm_cv, newdata = test_df)
+
+# Generate confusion matrix
+glm_cm <- confusionMatrix(glm_predictions, test_df$Class)
+glm_cm$table
+
+# Overall accuracy
+glm_cm$overall["Accuracy"]
+
+# Class-specific precision and sensitivity (recall)
+glm_cm$byClass[, c("Precision", "Recall")]
+```
+The multinomial logistic regression model achieved a test accuracy of 66.15% compared with a cross validation accuracy of 68.02%. The small difference suggests reasonably consistent generalisation to unseen data. 
+
+Despite the class imbalance, Class 4 and 5 achieved a high sensitivity of 92.86% and 72.73% respectively. In contrast, Class 1 and 6 recorded the lowest sensitivity of 42.37% and 45% respectively. 
+
+The confusion matrix also revealed considerable misclassification between classes 6 and 7. These findings suggest that class imbalance alone doesnt explain classification performance. This leads to wanting to investigate more complex models can better distinguish between defect classes. 
