@@ -296,3 +296,73 @@ The multinomial logistic regression model achieved a test accuracy of 66.15% com
 Despite the class imbalance, Class 4 and 5 achieved a high sensitivity of 92.86% and 72.73% respectively. In contrast, Class 1 and 6 recorded the lowest sensitivity of 42.37% and 45% respectively. 
 
 The confusion matrix also revealed considerable misclassification between classes 6 and 7. These findings suggest that class imbalance alone doesnt explain classification performance. This leads to wanting to investigate more complex models can better distinguish between defect classes. 
+
+```{r}
+install.packages("randomForest")
+library(randomForest)
+library(caret)
+
+set.seed(123)
+```
+
+
+```{r}
+# Reuse the same cross-validation folds as GLM
+rf_control <- trainControl(
+  method = "cv",
+  number = 5,
+  index = glm_cv$control$index
+)
+
+# Define candidate mtry values
+rf_grid <- expand.grid(mtry = c(2, 5, 10, 15))
+
+# Fit and tune the random forest model
+rf_model <- train(
+  Class ~ .,
+  data = train_df,
+  method = "rf",
+  trControl = rf_control,
+  tuneGrid = rf_grid,
+  ntree = 500,
+  metric = "Accuracy"
+)
+
+# Display model results
+rf_model
+```
+The Random Forest model achieved a test accuracy of 75.80%, representing an improvement over the multinomial logistic regresion. The small difference between cross-validation and test accuracy suggests consistent generalisation performance. 
+
+```{r}
+# Generate predictions on unseen test data
+rf_predictions <- predict(rf_model, newdata = test_df)
+
+# Generate confusion matrix
+rf_cm <- confusionMatrix(rf_predictions, test_df$Class)
+rf_cm$table
+
+# Overall accuracy
+rf_cm$overall["Accuracy"]
+
+# Class-specific precision and sensitivity
+rf_cm$byClass[, c("Precision", "Recall")]
+```
+Sensitivity improved across six defect classes, with Class 4 remaining unchanged. Notably, minority Class 5 achieved a sensitivity of 90.91%, although its small sample size warrants caution. Misclassification between Classes 6 and 7 also decreased.
+
+These findings suggest that the flexibility of Random Forest in capturing nonlinear relationships and interactions may contribute to improved classification performance, although the results do not establish this as the sole explanation.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
