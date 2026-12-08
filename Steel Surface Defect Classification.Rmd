@@ -218,7 +218,7 @@ glm_model$convergence
 ```{r}
 # Overall model fit
 glm_model$deviance
-AIC(glm_model)
+stats::AIC(glm_model)
 logLik(glm_model)
 ```
 Despite a continous decrease in the negative log-likelihood, a maximum number of iterations of 1000 allowed the model to successfully congerge after the 650th iteration. The negative log-likelihood of 1111.008 indicates an improvement in model fit during optimisation. Asusscessful convergence does not guarantee stable parameter estimates or good predictive performance on unseen data.
@@ -243,7 +243,7 @@ null_model <- multinom(
 
 # Model fit statistics
 null_model$deviance
-AIC(null_model)
+stats::AIC(null_model)
 logLik(null_model)
 ```
 The residual deviance decreased indicating that including the predictors substantially improves the model's fit compared with solely relying on class proportions. AIC also decreases indicating that the additional model complexity is justified by the improvement in fit. This means that including the 26 predictors substantially improves the fit of the multinomial logistic regression model.
@@ -352,10 +352,172 @@ Sensitivity improved across six defect classes, with Class 4 remaining unchanged
 These findings suggest that the flexibility of Random Forest in capturing nonlinear relationships and interactions may contribute to improved classification performance, although the results do not establish this as the sole explanation.
 
 
+```{r}
+install.packages("neuralnet")
+library(neuralnet)
+```
+```{r}
+library(neuralnet)
 
+# Encode the seven classes
+train_labels <- model.matrix(~ Class - 1, data = train_scaled)
 
+# Combine predictors and encoded labels
+nn_train <- cbind(
+  train_scaled[, names(train_scaled) != "Class"],
+  train_labels
+)
 
+# Verify the dimensions
+dim(nn_train)
 
+# Check encoded labels
+head(train_labels)
+```
+
+```{r}
+# Define input and output variables
+inputs <- setdiff(names(nn_train), colnames(train_labels))
+outputs <- colnames(train_labels)
+
+# Construct model formula
+nn_formula <- as.formula(
+  paste(paste(outputs, collapse = " + "),
+        "~", paste(inputs, collapse = " + "))
+)
+
+# Train neural network
+set.seed(123)
+
+nn_model <- neuralnet(
+  nn_formula,
+  data = nn_train,
+  hidden = c(32, 16),
+  act.fct = "logistic",
+  err.fct = "ce",
+  linear.output = FALSE,
+  algorithm = "rprop+",
+  stepmax = 100000
+)
+
+# Display training results
+nn_model$result.matrix[1:3, , drop = FALSE]
+```
+The model successfully converged because the reached threshold is below 0.01. The very low training error suggests a close fit to the training data, but potentially overfitting.
+
+```{r}
+# Training predictions
+nn_train_scores <- predict(nn_model, train_scaled[, inputs])
+
+nn_train_predictions <- factor(
+  max.col(nn_train_scores),
+  levels = levels(train_scaled$Class)
+)
+
+# Training accuracy
+mean(nn_train_predictions == train_scaled$Class)
+
+# Test predictions
+nn_test_scores <- predict(nn_model, test_scaled[, inputs])
+
+nn_predictions <- factor(
+  max.col(nn_test_scores),
+  levels = levels(test_scaled$Class)
+)
+
+# Confusion matrix
+nn_cm <- caret::confusionMatrix(
+  nn_predictions, test_scaled$Class
+)
+
+nn_cm$table
+
+# Test accuracy
+nn_cm$overall["Accuracy"]
+
+# Class-specific precision and sensitivity
+nn_cm$byClass[, c("Precision", "Recall")]
+```
+The neural network achieved a training accuracy of 100% and a test accuracy of 65.63%. The difference in percentage may indicate overfitting of the model. This may be attributed to the increased in complexity of the network and relatively small training dataset.
+
+Class 3 achieved the highest precision and recall, both at 97.44%. However, Class 5, the minority class, achieved a precision of 41.67% and recall of 45.45%, indicating difficulty identifying this defect category. Only five of its eleven test observations were correctly classified.
+
+Classes 6 and 7 were frequently misclassified as one another, with 41 incorrect predictions between the two classes.
+
+Despite its greater complexity and ability to capture nonlinear relationships, the neural network performed worse than both multinomial logistic regression and Random Forest on the test dataset.
+
+```{r}
+# Use the same folds as GLM and Random Forest
+folds <- glm_cv$control$index
+
+cv_accuracy <- numeric(5)
+cv_kappa <- numeric(5)
+
+set.seed(123)
+
+for (i in 1:5) {
+
+  # Separate training and validation data
+  fold_train <- train_df[folds[[i]], ]
+  fold_val <- train_df[-folds[[i]], ]
+
+  # Standardise using training fold statistics
+  fold_scaling <- preProcess(
+    fold_train[, continuous_vars],
+    method = c("center", "scale")
+  )
+
+  fold_train <- predict(fold_scaling, fold_train)
+  fold_val <- predict(fold_scaling, fold_val)
+
+  # One-hot encode training labels
+  fold_labels <- model.matrix(~ Class - 1, data = fold_train)
+
+  fold_nn_data <- cbind(fold_train[, inputs], fold_labels)
+
+  # Fit neural network
+  fold_model <- neuralnet(
+    nn_formula,
+    data = fold_nn_data,
+    hidden = c(32, 16),
+    act.fct = "logistic",
+    err.fct = "ce",
+    linear.output = FALSE,
+    algorithm = "rprop+",
+    stepmax = 100000
+  )
+
+  # Check convergence
+  if (is.null(fold_model$result.matrix)) {
+    stop(paste("Model failed to converge in fold", i))
+  }
+
+  # Predict validation classes
+  fold_scores <- predict(fold_model, fold_val[, inputs])
+
+  fold_predictions <- factor(
+    max.col(fold_scores),
+    levels = levels(train_df$Class)
+  )
+
+  # Calculate evaluation metrics
+  fold_cm <- confusionMatrix(fold_predictions, fold_val$Class)
+
+  cv_accuracy[i] <- fold_cm$overall["Accuracy"]
+  cv_kappa[i] <- fold_cm$overall["Kappa"]
+}
+
+# Average cross-validation performance
+data.frame(
+  Accuracy = mean(cv_accuracy),
+  Kappa = mean(cv_kappa)
+)
+```
+The five-fold cross-validation produced a mean accuracy of 64.48%, which is close to the test accuracy of 65.63%. This supports the finding that the neural network has limited generalisation performance.
+
+The Kappa statistic of 0.5585 indicates moderate agreement between predicted and actual classes after accounting for agreement expected by chance.
+
+Despite achieving perfect training accuracy, the considerably lower cross-validation and test accuracies provide strong evidence of overfitting.
 
 
 
