@@ -519,11 +519,91 @@ The Kappa statistic of 0.5585 indicates moderate agreement between predicted and
 
 Despite achieving perfect training accuracy, the considerably lower cross-validation and test accuracies provide strong evidence of overfitting.
 
+```{r}
+# Compare overall model performance
+model_comparison <- data.frame(
+  Model = c("GLM", "Random Forest", "Neural Network"),
+  CV_Accuracy = c(
+    glm_cv$results$Accuracy,
+    max(rf_model$results$Accuracy),
+    mean(cv_accuracy)
+  ),
+  CV_Kappa = c(
+    glm_cv$results$Kappa,
+    rf_model$results$Kappa[which.max(rf_model$results$Accuracy)],
+    mean(cv_kappa)
+  ),
+  Test_Accuracy = c(
+    glm_cm$overall["Accuracy"],
+    rf_cm$overall["Accuracy"],
+    nn_cm$overall["Accuracy"]
+  )
+)
 
+knitr::kable(model_comparison, digits = 4)
+```
+(The Random Forest statistics are taken from its best-performing tuning configuration.)
 
+Random Forest performs best, achieving a cross-validation accuracy of 75.81% and test accuracy of 75.19%. Its test accuracy is 9.04 percentage points higher than the GLM and 9.56 percentage points higher than the neural network. It also demonstrates the strongest generalisation performance, with a small difference between cross-validation and test accuracy.
 
+Its performance is due to its ability to capture nonlinear relationships between predictors while averaging predictions across multiple trees helps reduce variance
 
+The GLM outperforms the neural network despite its simpler mathematical structure. This suggests that increasing model complexity does not necessarily improve predictive performance.
 
+The neural network performs worst, despite achieving 100% training accuracy. This provides strong evidence of overfitting, potentially due to its large number of adjustable parameters relative to the training sample size.
+
+The Kappa statistics support the accuracy results, with Random Forest achieving the highest agreement beyond chance (0.6982), followed by the GLM (0.6025) and neural network (0.5585).
+
+```{r}
+# Compare recall across the three models
+recall_comparison <- data.frame(
+  Class = levels(test_df$Class),
+  Sample_Size = as.numeric(table(test_df$Class)),
+  GLM = glm_cm$byClass[, "Recall"],
+  Random_Forest = rf_cm$byClass[, "Recall"],
+  Neural_Network = nn_cm$byClass[, "Recall"]
+)
+
+knitr::kable(recall_comparison, digits = 4, row.names = FALSE)
+```
+Random Forest demonstrates the strongest overall recall performance, outperforming the GLM in six classes and matching its performance in Class 4. It also outperforms the neural network in every class except Class 3.
+
+Class 3 is the easiest class to predict across all three models, with recall exceeding 94%. This suggests that its predictors may provide stronger class separation.
+
+Class 5, the smallest minority class, benefits substantially from Random Forest. Its recall increases from 72.73% under the GLM to 90.91% under Random Forest, whereas the neural network achieves only 45.45%.
+
+Class 1 remains difficult to classify, with recall below 53% across all three models, suggesting potential overlap with other defect classes.
+
+Class 7, despite being the majority class, does not achieve the highest recall under any model.
+
+This suggests that class frequency alone does not determine classification performance. Classes 4 and 5 achieve relatively high recall under Random Forest despite having the fewest observations. Other factors such as nonlinear relationships may influence predictive performance.
+
+Increasing model complexity improves minority-class prediction when moving from GLM to Random Forest, but further increasing complexity through the neural network does not produce consistent improvements.
+
+```{r}
+# Compare precision across the three models
+precision_comparison <- data.frame(
+  Class = levels(test_df$Class),
+  GLM = glm_cm$byClass[, "Precision"],
+  Random_Forest = rf_cm$byClass[, "Precision"],
+  Neural_Network = nn_cm$byClass[, "Precision"]
+)
+
+knitr::kable(precision_comparison, digits = 4, row.names = FALSE)
+```
+Random Forest achieves the highest precision in six out of seven classes, indicating that its predictions generally contain fewer false positives relative to the number of predictions made.
+
+Class 3 demonstrates consistently high precision, exceeding 97% across all three models. Combined with its high recall, this suggests strong class separability.
+
+Class 5 shows a substantial improvement under Random Forest, achieving 76.92% precision compared with 57.14% for the GLM and 41.67% for the neural network.
+
+The neural network struggles particularly with Classes 1 and 5, where precision falls below 50%, meaning that more than half of its predictions for these classes are incorrect.
+
+Classes 6 and 7 remain challenging, with relatively low precision across all three models, consistent with the misclassification patterns observed in the confusion matrices.
+
+Random Forest's improvement in both precision and recall for most classes suggests that its higher accuracy is not simply achieved by favouring majority classes.
+
+Random Forest provides the strongest balance between overall accuracy, precision and recall. Increasing model complexity from the GLM to Random Forest improves classification performance, but further increasing complexity through the neural network does not yield additional benefits under the configurations investigated.
 
 
 
