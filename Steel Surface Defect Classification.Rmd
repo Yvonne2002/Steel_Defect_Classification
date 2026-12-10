@@ -131,7 +131,7 @@ Convert Class column into a categorical variable as it represents seven distinct
 round(prop.table(table(df$TypeOfSteel_A300,
                        df$TypeOfSteel_A400)) * 100, 2)
 ```
-This confirms that the two steel-type predictors are perfectly complementary. There are no observations where noth predictors equal 1 or both equal 0.  This confirms that we can remove one predictor. This eliminates perfect multicollinearity without losing information about steel type.
+This confirms that the two steel-type predictors are perfectly complementary. There are no observations where both predictors equal 1 or both equal 0.  This confirms that we can remove one predictor. This eliminates perfect multicollinearity without losing information about steel type.
 
 ```{r}
 df$TypeOfSteel_A400 <- NULL
