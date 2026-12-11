@@ -81,7 +81,7 @@ numerical_predictors <- df[, setdiff(names(df), c("Class", "TypeOfSteel_A300",
 summary_table <- t(sapply(numerical_predictors, summary))
 summary_table <- round(summary_table, 2)
 
-# Display as a table due to having many variables
+# Display as a table 
 kable(summary_table, caption = "Summary Statistics of Numerical Predictors")
 
 ```
@@ -185,11 +185,11 @@ scaling <- preProcess(train_df[, continuous_vars],
 ```
 
 ```{r}
-# Standardise both datasets using the training statistics to prevent data leakage
+# Standardise both datasets using the training data
 train_scaled <- predict(scaling, train_df)
 test_scaled <- predict(scaling, test_df)
 
-# Verify that the standardised training predictors have a mean of 0 and a standard deviation of 1
+# Verify standardisation
 round(rbind(
   Mean = colMeans(train_scaled[, continuous_vars]),
   SD = sapply(train_scaled[, continuous_vars], sd)
@@ -278,7 +278,7 @@ With an accuracy of about 68% , this means that the model correctly classified a
 
 
 ```{r}
-# Generate predictions on unseen test data
+# Generate predictions on test data
 glm_predictions <- predict(glm_cv, newdata = test_df)
 
 # Generate confusion matrix
@@ -334,7 +334,7 @@ rf_model
 The Random Forest model achieved a test accuracy of 75.80%, representing an improvement over the multinomial logistic regresion. The small difference between cross-validation and test accuracy suggests consistent generalisation performance. 
 
 ```{r}
-# Generate predictions on unseen test data
+# Generate predictions on test data
 rf_predictions <- predict(rf_model, newdata = test_df)
 
 # Generate confusion matrix
@@ -426,10 +426,7 @@ nn_predictions <- factor(
 )
 
 # Confusion matrix
-nn_cm <- caret::confusionMatrix(
-  nn_predictions, test_scaled$Class
-)
-
+nn_cm <- confusionMatrix(nn_predictions, test_scaled$Class)
 nn_cm$table
 
 # Test accuracy
@@ -470,9 +467,7 @@ for (i in 1:5) {
   fold_train <- predict(fold_scaling, fold_train)
   fold_val <- predict(fold_scaling, fold_val)
 
-  # One-hot encode training labels
   fold_labels <- model.matrix(~ Class - 1, data = fold_train)
-
   fold_nn_data <- cbind(fold_train[, inputs], fold_labels)
 
   # Fit neural network
