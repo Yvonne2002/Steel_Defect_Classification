@@ -591,6 +591,35 @@ precision_comparison <- data.frame(
 
 knitr::kable(precision_comparison, digits = 4, row.names = FALSE)
 ```
+
+```{r}
+library(ggplot2)
+library(tidyr)
+
+# Reshape the accuracy results for plotting
+accuracy_plot <- model_comparison |>
+  pivot_longer(
+    cols = c(CV_Accuracy, Test_Accuracy),
+    names_to = "Metric",
+    values_to = "Accuracy"
+  )
+
+# Compare model accuracy
+ggplot(accuracy_plot, aes(x = Model, y = Accuracy * 100,
+                         fill = Metric)) +
+  geom_col(position = "dodge", width = 0.7) +
+  labs(title = "Model Accuracy Comparison",
+       x = NULL,
+       y = "Accuracy (%)",
+       fill = NULL) +
+  scale_fill_manual(
+    values = c("#17354B", "#397CA2"),
+    labels = c("CV Accuracy", "Test Accuracy")
+  ) +
+  ylim(0, 100) +
+  theme_minimal() +
+  theme(legend.position = "bottom")
+```
 Random Forest achieves the highest precision in six out of seven classes, indicating that its predictions generally contain fewer false positives relative to the number of predictions made.
 
 Class 3 demonstrates consistently high precision, exceeding 97% across all three models. Combined with its high recall, this suggests strong class separability.
@@ -604,7 +633,6 @@ Classes 6 and 7 remain challenging, with relatively low precision across all thr
 Random Forest's improvement in both precision and recall for most classes suggests that its higher accuracy is not simply achieved by favouring majority classes.
 
 Random Forest provides the strongest balance between overall accuracy, precision and recall. Increasing model complexity from the GLM to Random Forest improves classification performance, but further increasing complexity through the neural network does not yield additional benefits under the configurations investigated.
-
 
 
 
